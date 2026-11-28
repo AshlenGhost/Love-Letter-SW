@@ -1,0 +1,76 @@
+rules_version = '2';
+
+// Security rules for Royal Courier.
+//
+// Data layout
+//   tables/{CODE}            one document per table (CODE is 4 capital letters)
+//     code, phase, updated, v, n, hn, ids, names, json
+//       ids   = the player ids at the table (Firebase anonymous user ids, plus bot ids)
+//       v     = version number; every change must raise it
+//       json  = the whole game state as text
+//   tables/{CODE}/hb/{uid}   "I'm here" heartbeats, one per player
+//
+// What these rules allow
+//   - Anyone signed in (the game signs everyone in anonymously) can read tables.
+//   - You can open a new table with yourself as the only player.
+//   - Players seated at a table can change it (play cards, deal rounds, add bots).
+//   - Anyone can take a free seat while a table is still in its lobby,
+//     but cannot remove anyone else while doing so.
+//   - Each player writes only their own heartbeat.
+//
+// The rules can't check every game rule inside `json`. They stop strangers
+// from editing tables they don't sit at, which is what matters for games
+// among friends.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function goodTable(d, code) {
+      return d.keys().hasOnly(['code', 'phase', 'updated', 'v', 'n', 'hn', 'ids', 'names', 'json'])
+        && d.code == code
+        && d.phase in ['lobby', 'turn', 'chan', 'done', 'over']
+        && d.v is number
+        && d.updated is number
+        && d.ids is list && d.ids.size() >= 1 && d.ids.size() <= 6
+        && d.names is list && d.names.size() == d.ids.size()
+        && d.json is string && d.json.size() < 200000;
+    }
+
+    match /tables/{code} {
+      allow read: if signedIn();
+
+      // Open a new table: you are its only player, and it starts in the lobby.
+      allow create: if signedIn()
+        && code.matches('^[A-Z]{4}$')
+        && goodTable(request.resource.data, code)
+        && request.resource.data.phase == 'lobby'
+        && request.resource.data.ids == [request.auth.uid];
+
+      // Change a table: seated players can play; anyone can sit down in the lobby.
+      allow update: if signedIn()
+        && goodTable(request.resource.data, code)
+        && request.resource.data.v > resource.data.v
+        && (
+          request.auth.uid in resource.data.ids
+          || (
+            resource.data.phase == 'lobby'
+            && request.resource.data.phase == 'lobby'
+            && request.auth.uid in request.resource.data.ids
+            && request.resource.data.ids.hasAll(resource.data.ids)
+          )
+        );
+
+      // Close a table (the last person leaving an empty lobby).
+      allow delete: if signedIn() && request.auth.uid in resource.data.ids;
+
+      match /hb/{uid} {
+        allow read: if signedIn();
+        allow write: if signedIn() && request.auth.uid == uid;
+      }
+    }
+  }
+}
