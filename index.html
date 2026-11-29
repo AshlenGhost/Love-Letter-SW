@@ -134,6 +134,12 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 .res{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0}
 .res div{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:12px;background:light-dark(#f7eef1,#2a1220);font-size:14px;font-weight:600}
 .res div.w{box-shadow:inset 0 0 0 2px var(--gold)}
+.cc{display:inline-block;padding:0 7px;border-radius:7px;background:var(--t);color:#fff;font-weight:700;white-space:nowrap;line-height:1.5}
+.sub{font-size:16px;margin-bottom:6px}
+.hist{max-height:190px;overflow-y:auto;margin:0;padding:4px 6px 4px 26px;font-size:14px;display:grid;gap:5px;border-radius:10px;background:light-dark(#f7eef1,#170810);overscroll-behavior:contain}
+.guide{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 14px;font-size:14px}
+.guide li{display:flex;gap:8px;align-items:center}
+.guide .mini{width:24px;height:32px;font-size:14px}
 .log ol{margin:6px 0 0;padding-left:20px;font-size:14px;color:var(--soft);display:grid;gap:4px}
 @media(max-width:560px){.play{grid-template-columns:1fr}.hand{justify-content:center}}
 /* cards */
@@ -167,13 +173,13 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 {
 /*LOGIC-START*/
 const V=[
- {n:'Spy',c:2,s:'Lone spy at round end: +1 seal',t:'No effect when played. At the end of the round, if you are the only player still in who played or discarded a Spy, you gain a bonus seal.',col:'#4a5568'},
+ {n:'Spy',c:2,s:'+1 seal if no one else uses a Spy',t:'No effect when played. At the end of the round, if you are still in and no one else played or discarded a Spy this round, you gain a bonus seal. If two players used a Spy, no one gets it, even if one of them was knocked out.',col:'#4a5568'},
  {n:'Guard',c:6,s:'Guess a player’s card',t:'Choose another player and name any card except Guard. If they hold it, they are out of the round.',col:'#2f6db0'},
  {n:'Priest',c:2,s:'Peek at a player’s card',t:'Choose another player and secretly look at their card.',col:'#1f8a80'},
  {n:'Baron',c:2,s:'Duel: the lower card is out',t:'Choose another player and secretly compare cards. The lower card is out of the round. A tie does nothing.',col:'#8a5a2b'},
  {n:'Handmaid',c:2,s:'Protected until your next turn',t:'Until your next turn, other players’ cards cannot affect you.',col:'#c0507a'},
  {n:'Prince',c:2,s:'A hand is discarded and redrawn',t:'Choose any player, yourself included. They discard their card (no effect, except the Princess knocks them out) and draw a new one.',col:'#3d55c2'},
- {n:'Chancellor',c:2,s:'Draw 2, keep 1, bury 2',t:'Draw 2 cards. Keep one of your cards and put the others on the bottom of the deck in the order you choose.',col:'#6c46a6'},
+ {n:'Chancellor',c:2,s:'Draw 2, keep 1, rest under the deck',t:'Draw 2 cards. Keep one card and put the rest under the deck.',col:'#6c46a6'},
  {n:'King',c:1,s:'Swap hands with a player',t:'Choose another player and trade the card you keep for theirs.',col:'#a8790a'},
  {n:'Countess',c:1,s:'Must play with King or Prince',t:'No effect. But if you hold her together with the King or a Prince, you must play her.',col:'#a3265a'},
  {n:'Princess',c:1,s:'Lose her and you’re out',t:'If you play or discard the Princess for any reason, you are out of the round.',col:'#d2335f'}
@@ -237,7 +243,8 @@ function endTurn(s){
  s.prot[n]=false;s.turn=n;draw(s,n);
 }
 function endRound(s,w,why,top){
- const A=alive(s),spies=A.filter(x=>s.disc[x].includes(0)),spy=spies.length===1?spies[0]:null;
+ // Spy bonus: only if exactly one player played or discarded a Spy this round (knocked-out players count) and that player is still in.
+ const spies=s.players.map((_,i)=>i).filter(x=>s.disc[x].includes(0)),spy=spies.length===1&&!s.out[spies[0]]?spies[0]:null;
  w.forEach(x=>s.seals[x]++);if(spy!=null)s.seals[spy]++;
  s.result={w,why,spy,top:top==null?null:top,first:w[rnd(w.length)],hands:clone(s.hands)};
  s.phase=s.seals.some(x=>x>=s.goal)?'over':'done';
@@ -368,16 +375,16 @@ const N=i=>i===me?'You':esc(nm(i));
 const O=i=>i===me?'you':esc(nm(i));
 const P=i=>i===me?'your':esc(nm(i))+'’s';
 const be=i=>i===me?'are':'is';
-const C=v=>`${V[v].n} (${v})`;
+const C=v=>`<b class="cc" style="--t:${V[v].col}">${V[v].n} ${v}</b>`;
 function say(e){
- const pl=e.k==='play'?`${N(e.a)} played the ${V[e.c].n}`:'';
+ const pl=e.k==='play'?`${N(e.a)} played the ${C(e.c)}`:'';
  switch(e.k){
   case 'start':return`Round ${e.r} begins. ${N(e.a)} ${e.a===me?'go':'goes'} first.`;
-  case 'chanKeep':return`${N(e.a)} kept one card and put ${e.n} on the bottom of the deck.`;
+  case 'chanKeep':return`${N(e.a)} kept one card and put the rest under the deck.`;
   case 'end':{
    const W=e.w.map(N).join(' and ');
    let t=e.why==='last'?`${W} ${e.w[0]===me?'win':'wins'} the round as the last one standing.`:e.w.length>1?`The deck ran out with a tie on the ${C(e.top)}: ${W} all win the round.`:`The deck ran out. ${W} ${e.w[0]===me?'win':'wins'} the round with the ${C(e.top)}.`;
-   if(e.spy!=null)t+=` ${N(e.spy)} also ${e.spy===me?'gain':'gains'} a seal for the lone Spy.`;
+   if(e.spy!=null)t+=` ${N(e.spy)} also ${e.spy===me?'gain':'gains'} a seal: no one else used a Spy.`;
    return t}
   case 'play':
    if(e.blocked)return`${pl}, but everyone else is protected or out. No effect.`;
@@ -390,7 +397,7 @@ function say(e){
      return`${pl} on ${O(e.b)}. ${N(e.lose)} ${be(e.lose)} out with the ${C(lv)}`+(inv?`, against ${e.lose===me?(win===me?'your':esc(nm(win))+'’s'):'your'} ${C(wv)}.`:'.')}
     case 4:return`${pl} and ${be(e.a)} protected until ${e.a===me?'your':'their'} next turn.`;
     case 5:return`${pl} on ${e.b===e.a?(e.a===me?'yourself':'themselves'):O(e.b)}. ${N(e.b)} discarded the ${C(e.d)}`+(e.hit?` and ${be(e.b)} out!`:' and drew a new card.');
-    case 6:return e.drew?`${pl} and drew ${e.drew} card${e.drew>1?'s':''}.`:`${pl}, but the deck was empty.`;
+    case 6:return e.drew?`${pl}, drew cards and will put the rest under the deck.`:`${pl}, but the deck was empty.`;
     case 7:return`${pl} and swapped hands with ${O(e.b)}.`;
     case 9:return`${pl} and ${be(e.a)} out of the round.`;
     default:return pl+'.';
@@ -448,6 +455,8 @@ function renderHome(){
  <div class="sec"><details><summary>How to play and the cards</summary>${rules()}</details></div>
  </div>`;
 }
+const SHORT={0: "+1 seal if no one else plays or discards a Spy.", 1: "Guess another player’s card (not Guard).", 2: "Look at another player’s hand.", 3: "Compare hands. The lower card is out.", 4: "Others can’t target you until your next turn.", 5: "A player discards their hand and draws again.", 6: "Draw 2, keep 1, put the rest under the deck.", 7: "Trade hands with another player.", 8: "Must play her if you also hold the King or a Prince.", 9: "Out of the round if you play or discard her."};
+function guide(){return`<ul class="guide">${V.map((x,v)=>v).reverse().map(v=>`<li>${mini(v)}<span><b>${V[v].n}</b> ×${V[v].c}: ${SHORT[v]}</span></li>`).join('')}</ul>`}
 function rules(){return`<p>Each round you hold one card. On your turn you draw a second card, then play one of the two and do what it says. When the deck runs out, the highest card still in wins the round; or be the last one standing. Winners get a seal. Seals to win the game: 6 with 2 players, 5 with 3, 4 with 4, 3 with 5 or 6. Before each round one card is hidden; with 2 players, 3 more are shown face up and set aside.</p><div class="ref">${V.map((x,v)=>`<div>${mini(v)}<span><b>${x.n}</b> ×${x.c}. ${x.t}</span></div>`).join('')}</div>`}
 
 function seatHTML(i,r){
@@ -506,10 +515,11 @@ function renderGame(){
  <div class="dock">${netMsg?`<p class="news err" style="box-shadow:inset 0 0 0 2px #ff6f8f">${esc(netMsg)}${failed?' <button class="btn sm" data-a="retry">Retry</button>':''}</p>`:''}
  ${lobby?'':`<p class="news ${fresh?'fresh':''}" aria-live="polite">${last?say(last):''}</p>`}
  ${dock()}
- ${lobby?'':`<details class="log act"><summary>Round history</summary><ol>${vis.map(e=>`<li>${say(e)}</li>`).join('')}</ol></details>`}
- <details class="act"><summary>Card guide</summary><div style="font-size:15px">${rules()}</div></details>
+ ${lobby?'':`<section class="act"><h3 class="sub">Round history</h3><ol class="hist" id="hist">${vis.map(e=>`<li>${say(e)}</li>`).join('')}</ol></section>`}
+ <section class="act"><h3 class="sub">Card guide</h3>${guide()}</section>
  </div></div></div>`;
  layout();
+ const hb=document.getElementById('hist');if(hb)hb.scrollTop=hb.scrollHeight;
 }
 let lastNewsN=0;
 function layout(){
@@ -558,9 +568,9 @@ function actions(){
  }
  const h=S.hands[me];
  if(S.phase==='chan'){
-  if(ui.keep==null)return`<div class="act"><h3>Chancellor</h3><p>Tap the card you want to keep. The other${h.length>2?' 2 go':' goes'} to the bottom of the deck.</p></div>`;
+  if(ui.keep==null)return`<div class="act"><h3>Chancellor</h3><p>Tap the card you want to keep. The rest go under the deck.</p></div>`;
   const ord=ui.order||[];
-  return`<div class="act"><h3>Keep the ${V[h[ui.keep]].n}</h3><p>Going to the bottom: ${ord.map(j=>`<b>${C(h[j])}</b>`).join(', then ')}${ord.length>1?' (the last one ends up at the very bottom)':''}.</p><div class="row">${ord.length>1?'<button class="btn ghost sm" data-a="swap">Swap order</button>':''}<button class="btn wine" data-a="chanok">Confirm</button></div></div>`;
+  return`<div class="act"><h3>Keep the ${V[h[ui.keep]].n}</h3><p>The other cards go under the deck.</p><div class="row"><button class="btn wine" data-a="chanok">Confirm</button></div></div>`;
  }
  const L=legal(S,me);
  if(ui.sel==null)return`<div class="act"><h3>Your turn</h3><p>Tap a card to play it. You keep the other one.${L.length===1&&h.length>1?' <span class="warn">You hold the Countess with a King or Prince, so you must play the Countess.</span>':''}</p></div>`;
