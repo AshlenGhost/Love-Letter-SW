@@ -136,6 +136,8 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 .res div.w{box-shadow:inset 0 0 0 2px var(--gold)}
 .cc{display:inline-block;padding:0 7px;border-radius:7px;background:var(--t);color:#fff;font-weight:700;white-space:nowrap;line-height:1.5}
 .sub{font-size:16px;margin-bottom:6px}
+.vd{display:inline-block;padding:0 8px;border-radius:7px;font-weight:800;font-style:normal;white-space:nowrap;line-height:1.5;color:#fff}
+.vd.ok{background:#1d8a4e}.vd.no{background:#c2183f}
 .hist{max-height:190px;overflow-y:auto;margin:0;padding:4px 6px 4px 26px;font-size:14px;display:grid;gap:5px;border-radius:10px;background:light-dark(#f7eef1,#170810);overscroll-behavior:contain}
 .guide{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 14px;font-size:14px}
 .guide li{display:flex;gap:8px;align-items:center}
@@ -173,7 +175,7 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 {
 /*LOGIC-START*/
 const V=[
- {n:'Spy',c:2,s:'+1 seal if no one else uses a Spy',t:'No effect when played. At the end of the round, if you are still in and no one else played or discarded a Spy this round, you gain a bonus seal. If two players used a Spy, no one gets it, even if one of them was knocked out.',col:'#4a5568'},
+ {n:'Spy',c:2,s:'+1 seal if no one else uses a Spy',t:'No effect when played. At the end of the round, if no one else played or discarded a Spy this round, you gain a bonus seal, even if you were knocked out. If two players used a Spy, no one gets it.',col:'#4a5568'},
  {n:'Guard',c:6,s:'Guess a player’s card',t:'Choose another player and name any card except Guard. If they hold it, they are out of the round.',col:'#2f6db0'},
  {n:'Priest',c:2,s:'Peek at a player’s card',t:'Choose another player and secretly look at their card.',col:'#1f8a80'},
  {n:'Baron',c:2,s:'Duel: the lower card is out',t:'Choose another player and secretly compare cards. The lower card is out of the round. A tie does nothing.',col:'#8a5a2b'},
@@ -243,8 +245,8 @@ function endTurn(s){
  s.prot[n]=false;s.turn=n;draw(s,n);
 }
 function endRound(s,w,why,top){
- // Spy bonus: only if exactly one player played or discarded a Spy this round (knocked-out players count) and that player is still in.
- const spies=s.players.map((_,i)=>i).filter(x=>s.disc[x].includes(0)),spy=spies.length===1&&!s.out[spies[0]]?spies[0]:null;
+ // Spy bonus: only if exactly one player played or discarded a Spy this round. Being knocked out doesn't matter.
+ const spies=s.players.map((_,i)=>i).filter(x=>s.disc[x].includes(0)),spy=spies.length===1?spies[0]:null;
  w.forEach(x=>s.seals[x]++);if(spy!=null)s.seals[spy]++;
  s.result={w,why,spy,top:top==null?null:top,first:w[rnd(w.length)],hands:clone(s.hands)};
  s.phase=s.seals.some(x=>x>=s.goal)?'over':'done';
@@ -389,7 +391,7 @@ function say(e){
   case 'play':
    if(e.blocked)return`${pl}, but everyone else is protected or out. No effect.`;
    switch(e.c){
-    case 1:return`${pl} on ${O(e.b)} and named the ${C(e.g)}. `+(e.hit?`Correct! ${N(e.b)} ${be(e.b)} out.`:'Wrong guess.');
+    case 1:return`${pl} on ${O(e.b)} and named the ${C(e.g)}. `+(e.hit?`<b class="vd ok">✓ Right!</b> ${N(e.b)} ${be(e.b)} out.`:'<b class="vd no">✗ Wrong</b>');
     case 2:return e.a===me?`${pl} on ${O(e.b)}: ${e.b===me?'you hold':esc(nm(e.b))+' holds'} the ${C(e.seen)}.`:`${pl} and looked at ${P(e.b)} card.`;
     case 3:{const inv=e.a===me||e.b===me;
      if(e.lose==null)return`${pl} on ${O(e.b)}. `+(inv?`You both hold the ${C(e.x)}, so nobody is out.`:'It’s a tie, so nobody is out.');
@@ -436,7 +438,7 @@ function renderHome(){
  const open=tablesOpen.filter(t=>!t.ids.includes(myId)&&(t.n||0)<6);
  let online='',invite='';
  if(env==='detect')online='<p class="note">Connecting…</p>';
- else if(env==='none')online=`<p class="note">${esc(envNote)||(window.claude?'Online play isn’t available in this view. If you’re signed out, sign in to Claude.':'Online play isn’t set up on this site yet: add your Firebase settings to <b>firebase-config.js</b> (see the README).')} You can still practise below.</p>`;
+ else if(env==='none')online=`<p class="note">${esc(envNote)||(window.claude?'Online play isn’t available in this view. If you’re signed out, sign in to Claude.':'Online play isn’t set up on this site yet: add your Firebase settings to <b>firebase-config.js</b> (see the README).')}</p>`;
  else{
   if(ui.invite&&!S)invite=`<div class="sec" style="border:0;padding-bottom:0"><div class="act" style="box-shadow:inset 0 0 0 2px var(--gold)"><h3>You’re invited to table ${esc(ui.invite)}</h3><p>Type your name below if you haven’t, then join.</p><div class="row"><button class="btn wine" data-a="join" data-c="${esc(ui.invite)}">Join table ${esc(ui.invite)}</button></div></div></div>`;
   online=env==='claude'&&canWrite===false?'<p class="note err">You can look but can’t play yet. Ask the person who shared this page to give you Editor access.</p>':'<div class="row"><button class="btn" data-a="host">Open a table</button></div>';
@@ -451,7 +453,6 @@ function renderHome(){
  <div class="wrap">
  ${invite}<div class="sec"><h2>Your name</h2><input id="name" maxlength="20" placeholder="What should the table see?" value="${esc(myName)}" aria-label="Your name"></div>
  <div class="sec"><h2>Play online</h2>${online}${homeMsg?`<p class="note err">${esc(homeMsg)}</p>`:''}</div>
- <div class="sec"><h2>Practise</h2><div class="row"><button class="btn ghost" data-a="practice">Play against bots</button></div><p class="note">You choose how many bots sit at the table (1 to 5).</p></div>
  <div class="sec"><details><summary>How to play and the cards</summary>${rules()}</details></div>
  </div>`;
 }
@@ -645,7 +646,7 @@ function runFx(){
  const felt=document.querySelector('.felt');if(!felt)return t;
  const b=felt.getBoundingClientRect(),el=document.createElement('div');
  if(e.k==='end'){el.className='flash big';el.innerHTML=`<b>${e.w.length>1?'A tie!':e.w[0]===me?'You win the round!':esc(nm(e.w[0]))+' wins the round!'}</b>`}
- else{const who=e.b!=null&&e.b!==e.a?`${N(e.a)} → ${O(e.b)}`:N(e.a);el.className='flash';el.innerHTML=card(e.c,'tabindex="-1" aria-hidden="true"')+`<b>${who}${e.blocked?' · no effect':e.c===1?` · “${V[e.g].n}?” ${e.hit?'Hit!':'Miss'}`:''}</b>`}
+ else{const who=e.b!=null&&e.b!==e.a?`${N(e.a)} → ${O(e.b)}`:N(e.a);el.className='flash';el.innerHTML=card(e.c,'tabindex="-1" aria-hidden="true"')+`<b>${who}${e.blocked?' · no effect':e.c===1?` · “${V[e.g].n}?” ${e.hit?'<i class="vd ok">✓ Right!</i>':'<i class="vd no">✗ Wrong</i>'}`:''}</b>`}
  el.style.left=(b.left+window.scrollX+b.width/2)+'px';el.style.top=(b.top+window.scrollY+b.height/2)+'px';
  fxl.innerHTML='';fxl.appendChild(el);setTimeout(()=>el.remove(),2100);
  const seat=i=>document.querySelector(`.seat[data-i="${i}"]`);
